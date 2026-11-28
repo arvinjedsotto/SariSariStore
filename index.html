@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Store POS & Inventory</title>
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--ink:#1d2421;--mute:#68736e;--line:#dde2df;--accent:#0f6b4f;--accent-ink:#fff;--warn:#b4472b;--warnbg:#fbe9e3;--ok:#0f6b4f}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121715;--card:#1a211e;--ink:#e8eeea;--mute:#93a099;--line:#2c3631;--accent:#4cc79a;--accent-ink:#0b1a14;--warn:#f08a68;--warnbg:#3a211a;--ok:#4cc79a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 20px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+h1{font-size:18px;margin:0 12px 0 0}
+nav{display:flex;gap:4px;flex:1}
+nav button{background:none;border:0;padding:8px 14px;border-radius:8px;font:inherit;color:var(--mute);cursor:pointer}
+nav button.on{background:var(--accent);color:var(--accent-ink)}
+main{max-width:1100px;margin:0 auto;padding:20px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.two{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-items:start}
+@media(max-width:800px){.two{grid-template-columns:1fr}}
+label{display:block;font-size:13px;color:var(--mute)}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;margin-top:3px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.btn{padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.del{color:var(--warn)}
+button.sm{padding:4px 9px;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.row>*{flex:1;min-width:120px}.row>.fit{flex:0 0 auto;min-width:0}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.low{background:var(--warnbg);color:var(--warn);padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:12px}
+.tot div{background:var(--bg);border-radius:8px;padding:10px}
+.tot span{display:block;font-size:12px;color:var(--mute)}
+.tot b{font-size:18px;font-variant-numeric:tabular-nums}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:60vh;overflow:auto}
+.pick button{text-align:left;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
+.pick button:disabled{opacity:.45;cursor:not-allowed}
+.pick small{display:block;color:var(--mute)}
+.empty{color:var(--mute);padding:14px 0}
+.qty{width:62px;padding:4px 6px;margin:0;text-align:center}
+.sug{position:absolute;left:0;right:0;top:100%;z-index:6;background:var(--card);border:1px solid var(--line);border-radius:8px;margin-top:4px;box-shadow:0 6px 18px rgba(0,0,0,.14);overflow:hidden;font-size:15px}
+.si{display:flex;justify-content:space-between;gap:10px;padding:9px 10px;cursor:pointer;color:var(--ink)}
+.si small{color:var(--mute)}
+.si:hover,.si.on{background:var(--bg)}
+#toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Store POS</h1>
+  <nav id="nav">
+    <button data-t="sell" class="on">Sell</button>
+    <button data-t="inv">Inventory</button>
+    <button data-t="hist">Sales history</button>
+  </nav>
+  <button class="btn sm" id="exp">Export backup</button>
+  <button class="btn sm" id="imp">Import backup</button>
+  <input type="file" id="impf" accept=".json" hidden>
+</header>
+<main>
+
+<section id="sell" class="on">
+  <div class="two">
+    <div class="card">
+      <h2>Add to basket</h2>
+      <div class="row">
+        <label style="flex:3;position:relative">Item<input id="sq" placeholder="Start typing an item name" autocomplete="off" role="combobox" aria-autocomplete="list"><div class="sug" id="sug" hidden></div></label>
+        <label style="flex:0 0 90px;min-width:80px">Quantity<input id="sqty" type="number" min="1" step="1" value="1"></label>
+        <button class="btn pri fit" id="sadd" type="button">Add to basket</button>
+      </div>
+      <div style="color:var(--mute);font-size:13px;margin:4px 0 8px">Or tap an item below to add one.</div>
+      <div class="pick" id="pick"></div>
+    </div>
+    <div class="card">
+      <h2>Basket</h2>
+      <div id="basket"></div>
+      <div class="tot" id="btot"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn pri" id="co">Check out</button>
+        <button class="btn fit" id="clr">Clear</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="inv">
+  <div class="card">
+    <h2 id="fh">Add item</h2>
+    <form id="f" class="row" autocomplete="off">
+      <label style="flex:2">Name<input id="fn" required></label>
+      <label>Net cost<input id="fc" type="number" min="0" step="0.01" required></label>
+      <label>Sell price<input id="fp" type="number" min="0" step="0.01" required></label>
+      <label>Stock<input id="fs" type="number" min="0" step="1" required></label>
+      <label>Low stock at<input id="fl" type="number" min="0" step="1" value="5"></label>
+      <button class="btn pri fit" id="fsave">Add item</button>
+      <button class="btn fit" type="button" id="fcancel" hidden>Cancel</button>
+    </form>
+    <div id="fm" style="color:var(--mute);font-size:13px"></div>
+  </div>
+  <div class="card">
+    <h2>All items</h2>
+    <div class="row">
+      <label style="flex:2">Filter by name<input id="iq" placeholder="Type to filter"></label>
+      <label>Sort by<select id="isort"><option value="name">Name (A–Z)</option><option value="stock">Stock (lowest first)</option><option value="stockd">Stock (highest first)</option></select></label>
+      <label>Show<select id="ishow"><option value="all">All items</option><option value="low">Low stock only</option></select></label>
+      <label>Stock at or below<input id="imax" type="number" min="0" placeholder="Any"></label>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Name</th><th class="n">Net cost</th><th class="n">Sell price</th><th class="n">Profit</th><th class="n">Margin</th><th class="n">Stock</th><th></th></tr></thead>
+      <tbody id="itb"></tbody>
+    </table></div>
+    <div id="iempty" class="empty" hidden>No items match. Add an item above to get started.</div>
+  </div>
+</section>
+
+<section id="hist">
+  <div class="card">
+    <h2>Sales by date</h2>
+    <div class="row">
+      <label>From<input id="hf" type="date"></label>
+      <label>To<input id="ht" type="date"></label>
+      <button class="btn fit" id="htoday">Today</button>
+    </div>
+    <div style="color:var(--mute);font-size:13px">For a single day, set both dates the same.</div>
+    <div class="tot" id="htot"></div>
+  </div>
+  <div class="card">
+    <h2>Items sold</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Net cost</th><th class="n">Sales</th><th class="n">Profit</th></tr></thead>
+      <tbody id="hsum"></tbody>
+    </table></div>
+    <div id="hempty" class="empty" hidden>No sales in this date range.</div>
+  </div>
+  <div class="card">
+    <h2>Transactions</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Date and time</th><th>Items</th><th class="n">Net cost</th><th class="n">Sales</th><th class="n">Profit</th><th></th></tr></thead>
+      <tbody id="htx"></tbody>
+    </table></div>
+  </div>
+</section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const KEY="storePOS.v1";
+let db={items:[],sales:[]},basket={},editId=null;
+const $=id=>document.getElementById(id);
+const money=n=>"₱"+(+n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const dkey=d=>{d=new Date(d);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const margin=(c,p)=>p>0?((p-c)/p*100).toFixed(1)+"%":"–";
+
+function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);db.items=d.items||[];db.sales=d.sales||[]}}catch(e){toast("Could not read saved data")}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast("Could not save. Browser storage may be blocked or full.")}}
+let tt;function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("show"),2400)}
+
+function totals(lines){let c=0,s=0;lines.forEach(l=>{c+=l.cost*l.qty;s+=l.price*l.qty});return{c,s,p:s-c}}
+function totCards(t){return `<div><span>Net cost</span><b>${money(t.c)}</b></div><div><span>Sales</span><b>${money(t.s)}</b></div><div><span>Profit</span><b>${money(t.p)}</b></div><div><span>Margin</span><b>${margin(t.c,t.s)}</b></div>`}
+
+/* tabs */
+$("nav").onclick=e=>{const t=e.target.dataset.t;if(!t)return;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b===e.target));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===t));render()};
+
+/* inventory form */
+function resetForm(){editId=null;$("f").reset();$("fl").value=5;$("fh").textContent="Add item";$("fsave").textContent="Add item";$("fcancel").hidden=true;$("fm").textContent=""}
+["fc","fp"].forEach(i=>$(i).oninput=()=>{const c=+$("fc").value,p=+$("fp").value;$("fm").textContent=p>0?`Profit per item ${money(p-c)} · Margin ${margin(c,p)}`:""});
+$("f").onsubmit=e=>{e.preventDefault();
+  const o={name:$("fn").value.trim(),cost:+$("fc").value,price:+$("fp").value,stock:Math.floor(+$("fs").value),low:Math.floor(+$("fl").value)||0};
+  if(!o.name)return;
+  if(db.items.some(i=>i.id!==editId&&i.name.toLowerCase()===o.name.toLowerCase())){toast("An item with that name already exists");return}
+  if(editId){Object.assign(db.items.find(i=>i.id===editId),o);toast("Item updated")}
+  else{db.items.push({id:uid(),...o});toast("Item added")}
+  save();resetForm();render()};
+$("fcancel").onclick=resetForm;
+
+function editItem(id){const i=db.items.find(x=>x.id===id);if(!i)return;editId=id;
+  $("fn").value=i.name;$("fc").value=i.cost;$("fp").value=i.price;$("fs").value=i.stock;$("fl").value=i.low;
+  $("fh").textContent="Edit item";$("fsave").textContent="Save changes";$("fcancel").hidden=false;$("fc").oninput();
+  $("fn").focus();window.scrollTo({top:0,behavior:"smooth"})}
+function delItem(id){const i=db.items.find(x=>x.id===id);if(!i||!confirm(`Remove "${i.name}"? Past sales stay in your history.`))return;
+  db.items=db.items.filter(x=>x.id!==id);delete basket[id];if(editId===id)resetForm();save();render()}
+
+function renderInv(){
+  const q=$("iq").value.trim().toLowerCase(),sort=$("isort").value,show=$("ishow").value,mx=$("imax").value;
+  let a=db.items.filter(i=>i.name.toLowerCase().includes(q));
+  if(show==="low")a=a.filter(i=>i.stock<=i.low);
+  if(mx!=="")a=a.filter(i=>i.stock<=+mx);
+  a.sort((x,y)=>sort==="stock"?x.stock-y.stock:sort==="stockd"?y.stock-x.stock:x.name.localeCompare(y.name));
+  $("itb").innerHTML=a.map(i=>`<tr><td>${esc(i.name)}</td><td class="n">${money(i.cost)}</td><td class="n">${money(i.price)}</td><td class="n">${money(i.price-i.cost)}</td><td class="n">${margin(i.cost,i.price)}</td><td class="n">${i.stock} ${i.stock<=i.low?'<span class="low">Low</span>':""}</td><td class="n"><button class="btn sm" data-e="${i.id}">Edit</button> <button class="btn sm del" data-d="${i.id}">Remove</button></td></tr>`).join("");
+  $("iempty").hidden=a.length>0}
+$("itb").onclick=e=>{if(e.target.dataset.e)editItem(e.target.dataset.e);if(e.target.dataset.d)delItem(e.target.dataset.d)};
+["iq","isort","ishow","imax"].forEach(i=>$(i).oninput=renderInv);
+
+/* selling */
+function renderPick(){
+  const q=$("sq").value.trim().toLowerCase();
+  const a=db.items.filter(i=>i.name.toLowerCase().includes(q)).sort((x,y)=>x.name.localeCompare(y.name));
+  $("pick").innerHTML=a.length?a.map(i=>`<button data-a="${i.id}" ${i.stock-(basket[i.id]||0)<=0?"disabled":""}>${esc(i.name)}<small>${money(i.price)} · ${i.stock} in stock</small></button>`).join(""):'<div class="empty">No items yet. Add some in the Inventory tab.</div>'}
+let selId=null,sugIdx=-1,sugList=[];
+function showSug(){
+  const q=$("sq").value.trim().toLowerCase();
+  sugList=db.items.filter(i=>!q||i.name.toLowerCase().includes(q)).sort((a,b)=>{const x=a.name.toLowerCase().startsWith(q),y=b.name.toLowerCase().startsWith(q);return x!==y?(x?-1:1):a.name.localeCompare(b.name)}).slice(0,6);
+  sugIdx=-1;
+  $("sug").innerHTML=sugList.map((i,k)=>`<div class="si" data-k="${k}"><span>${esc(i.name)}</span><small>${money(i.price)} · ${i.stock-(basket[i.id]||0)} left</small></div>`).join("");
+  $("sug").hidden=!sugList.length}
+function hl(){[...$("sug").children].forEach((c,k)=>c.classList.toggle("on",k===sugIdx))}
+function pickSug(k){const i=sugList[k];if(!i)return;selId=i.id;$("sq").value=i.name;$("sug").hidden=true;renderPick();$("sqty").focus();$("sqty").select()}
+function addSel(){
+  const q=$("sq").value.trim().toLowerCase();
+  let i=db.items.find(x=>x.id===selId);
+  if(!i||i.name.toLowerCase()!==q){i=db.items.find(x=>x.name.toLowerCase()===q);
+    if(!i&&q){const m=db.items.filter(x=>x.name.toLowerCase().includes(q));if(m.length===1)i=m[0]}}
+  if(!i){toast("Choose an item from the suggestions");return}
+  const n=Math.floor(+$("sqty").value);
+  if(!(n>0)){toast("Enter a quantity of 1 or more");return}
+  const have=basket[i.id]||0;
+  if(have+n>i.stock){toast(`Only ${i.stock} in stock`+(have?` (${have} already in basket)`:""));return}
+  basket[i.id]=have+n;selId=null;$("sq").value="";$("sqty").value=1;$("sug").hidden=true;
+  renderSell();$("sq").focus();toast(`Added ${n} × ${i.name}`)}
+$("sq").oninput=()=>{selId=null;renderPick();showSug()};
+$("sq").onfocus=showSug;
+$("sq").onblur=()=>setTimeout(()=>{$("sug").hidden=true},120);
+$("sq").onkeydown=e=>{
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if($("sug").hidden)showSug();if(!sugList.length)return;sugIdx=(sugIdx+(e.key==="ArrowDown"?1:-1)+sugList.length)%sugList.length;hl()}
+  else if(e.key==="Enter"){e.preventDefault();if(!$("sug").hidden&&sugIdx>=0)pickSug(sugIdx);else addSel()}
+  else if(e.key==="Escape")$("sug").hidden=true};
+$("sug").onmousedown=e=>{e.preventDefault();const r=e.target.closest(".si");if(r)pickSug(+r.dataset.k)};
+$("sqty").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();addSel()}};
+$("sadd").onclick=addSel;
+$("pick").onclick=e=>{const b=e.target.closest("button");if(!b||!b.dataset.a)return;const id=b.dataset.a,i=db.items.find(x=>x.id===id);
+  if((basket[id]||0)+1>i.stock){toast("Not enough stock");return}basket[id]=(basket[id]||0)+1;renderSell()};
+function basketLines(){return Object.entries(basket).map(([id,qty])=>{const i=db.items.find(x=>x.id===id);return i?{id,name:i.name,qty,cost:i.cost,price:i.price}:null}).filter(Boolean)}
+function renderBasket(){
+  const L=basketLines();
+  $("basket").innerHTML=L.length?`<div class="tablewrap"><table><tbody>${L.map(l=>`<tr><td>${esc(l.name)}<br><small style="color:var(--mute)">${money(l.price)} each</small></td><td><input class="qty" type="number" min="1" value="${l.qty}" data-q="${l.id}" aria-label="Quantity for ${esc(l.name)}"></td><td class="n">${money(l.price*l.qty)}</td><td><button class="btn sm del" data-r="${l.id}" aria-label="Remove ${esc(l.name)}">✕</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">Basket is empty. Tap an item to add it.</div>';
+  $("btot").innerHTML=totCards(totals(L));$("co").disabled=!L.length}
+$("basket").onchange=e=>{const id=e.target.dataset.q;if(!id)return;const i=db.items.find(x=>x.id===id);let n=Math.floor(+e.target.value);
+  if(!(n>0)){delete basket[id]}else{if(n>i.stock){n=i.stock;toast(`Only ${i.stock} in stock`)}basket[id]=n}renderSell()};
+$("basket").onclick=e=>{const id=e.target.dataset.r;if(id){delete basket[id];renderSell()}};
+$("clr").onclick=()=>{basket={};renderSell()};
+$("co").onclick=()=>{const L=basketLines();if(!L.length)return;
+  for(const l of L){if(db.items.find(i=>i.id===l.id).stock<l.qty){toast(`Not enough stock for ${l.name}`);return}}
+  L.forEach(l=>{db.items.find(i=>i.id===l.id).stock-=l.qty});
+  const now=new Date();db.sales.push({id:uid(),ts:now.toISOString(),date:dkey(now),lines:L});
+  save();const t=totals(L);basket={};toast(`Sale saved: ${money(t.s)}, profit ${money(t.p)}`);render()};
+function renderSell(){renderPick();renderBasket()}
+
+/* history */
+function renderHist(){
+  let f=$("hf").value,t=$("ht").value;if(f&&t&&f>t)[f,t]=[t,f];
+  const S=db.sales.filter(s=>(!f||s.date>=f)&&(!t||s.date<=t)).sort((a,b)=>b.ts.localeCompare(a.ts));
+  const all=S.flatMap(s=>s.lines);$("htot").innerHTML=totCards(totals(all));
+  const m={};all.forEach(l=>{const k=l.name;m[k]=m[k]||{name:k,qty:0,cost:0,price:0};m[k].qty+=l.qty;m[k].cost+=l.cost*l.qty;m[k].price+=l.price*l.qty});
+  const R=Object.values(m).sort((a,b)=>a.name.localeCompare(b.name));
+  $("hsum").innerHTML=R.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.qty}</td><td class="n">${money(r.cost)}</td><td class="n">${money(r.price)}</td><td class="n">${money(r.price-r.cost)}</td></tr>`).join("");
+  $("hempty").hidden=R.length>0;
+  $("htx").innerHTML=S.map(s=>{const t=totals(s.lines);return `<tr><td>${new Date(s.ts).toLocaleString()}</td><td style="white-space:normal">${s.lines.map(l=>esc(l.name)+" ×"+l.qty).join(", ")}</td><td class="n">${money(t.c)}</td><td class="n">${money(t.s)}</td><td class="n">${money(t.p)}</td><td><button class="btn sm del" data-x="${s.id}">Void</button></td></tr>`}).join("")||'<tr><td colspan="6" class="empty">No transactions.</td></tr>'}
+$("hf").oninput=$("ht").oninput=renderHist;
+$("htoday").onclick=()=>{$("hf").value=$("ht").value=dkey(new Date());renderHist()};
+$("htx").onclick=e=>{const id=e.target.dataset.x;if(!id)return;
+  if(!confirm("Void this sale and return the items to stock?"))return;
+  const s=db.sales.find(x=>x.id===id);s.lines.forEach(l=>{const i=db.items.find(x=>x.id===l.id);if(i)i.stock+=l.qty});
+  db.sales=db.sales.filter(x=>x.id!==id);save();render();toast("Sale voided")};
+
+/* backup */
+$("exp").onclick=async()=>{
+  try{if(window.claude&&claude.use){const dl=await claude.use("downloads");
+    if(dl){await dl.save({filename:"store-backup-"+dkey(new Date())+".json",data:JSON.stringify(db,null,2)});return}}}catch(e){toast("Backup was not saved");return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));a.download="store-backup-"+dkey(new Date())+".json";a.click();URL.revokeObjectURL(a.href)};
+$("imp").onclick=()=>$("impf").click();
+$("impf").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.items)||!Array.isArray(d.sales))throw 0;
+    if(!confirm("Replace all current data with this backup?"))return;db=d;basket={};save();render();toast("Backup imported")}catch(x){toast("That file is not a valid backup")}};
+  r.readAsText(f);e.target.value=""};
+
+function render(){renderSell();renderInv();renderHist()}
+load();$("hf").value=$("ht").value=dkey(new Date());render();
+</script>
+</body>
+</html>
